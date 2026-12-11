@@ -79,3 +79,9 @@ publishing {
 		// retrieving dependencies.
 	}
 }
+repositories {
+    maven { url = "https://maven.terraformersmc.com/releases/" }
+}
+dependencies {
+    compileOnly("com.terraformersmc:modmenu:21.0.1") { transitive = false }
+}
