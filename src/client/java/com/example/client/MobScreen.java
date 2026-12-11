@@ -25,7 +25,7 @@ public class MobScreen extends Screen {
     private int page;
 
     public MobScreen(Screen parent, Properties p) {
-        super(Component.literal("ตั้งค่ารายตัว"));
+        super(Component.literal("Per-Mob Settings"));
         this.parent = parent;
         this.p = p;
         for (String entry : p.getProperty("overrides", "").split(",")) {
@@ -37,8 +37,8 @@ public class MobScreen extends Screen {
     @Override
     protected void init() {
         rows.clear();
-        EditBox search = new EditBox(font, width / 2 - 110, 8, 220, 20, Component.literal("ค้นหา"));
-        search.setHint(Component.literal("ค้นหาชื่อม็อบ (อังกฤษ)"));
+        EditBox search = new EditBox(font, width / 2 - 110, 8, 220, 20, Component.literal("Search"));
+        search.setHint(Component.literal("Search mob name"));
         search.setValue(query);
         search.setResponder(text -> {
             query = text;
@@ -50,7 +50,7 @@ public class MobScreen extends Screen {
             page--;
             showRows();
         });
-        add(width / 2 - 55, height - 24, 110, "กลับ", this::onClose);
+        add(width / 2 - 55, height - 24, 110, "Back", this::onClose);
         add(width / 2 + 60, height - 24, 50, ">", () -> {
             page++;
             showRows();
@@ -84,14 +84,14 @@ public class MobScreen extends Screen {
                     type.getDescription(), font)));
             EditBox box = new EditBox(font, width / 2 + 4, y, 52, 20, type.getDescription());
             box.setMaxLength(4);
-            box.setHint(Component.literal("กลาง"));
+            box.setHint(Component.literal("Default"));
             box.setValue(values.getOrDefault(id, ""));
             box.setResponder(text -> {
                 if (text.matches("\\d+")) values.put(id, text);
                 else values.remove(id);
             });
             rows.add(addRenderableWidget(box));
-            rows.add(add(width / 2 + 60, y, 50, "รีเซ็ต", () -> box.setValue("")));
+            rows.add(add(width / 2 + 60, y, 50, "Reset", () -> box.setValue("")));
             y += 22;
         }
     }
