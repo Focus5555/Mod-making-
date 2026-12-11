@@ -2,6 +2,7 @@ package com.example;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -31,22 +32,11 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 
 public class ExampleMod implements ModInitializer {
-    // ค่าเริ่มต้น (แก้ได้ในไฟล์ config/stackmod.properties)
-    private static final String DEFAULTS = String.join("\n",
-            "radius=6",
-            "maxItems=1000",
-            "maxMobs=100",
-            "nameDistance=8",
-            "stackItems=true",
-            "stackAnimals=true",
-            "stackMonsters=false",
-            "# ex: mobs=minecraft:cow,minecraft:zombie (empty = use the two settings above)",
-            "mobs=",
-            "");
-    private static double radius = 6, nameDistance = 8;
+    private static boolean enabled = true, stackItems = true, stackAnimals = true,
+            stackMonsters = false, showNames = true;
+    private static double itemRadius = 6, mobRadius = 6, nameDistance = 8;
     private static int maxItems = 1000, maxMobs = 100;
-    private static boolean stackItems = true, stackAnimals = true, stackMonsters = false;
-    private static List<String> mobList = List.of();
+    private static Map<String, Integer> overrides = new HashMap<>();
     private long configTime = -1;
     // ส่วนที่เกิน 64 เก็บไว้ในป้ายชื่อ "+จำนวน"
     private static final Pattern EXTRA = Pattern.compile(" \\+(\\d+)$");
@@ -73,7 +63,8 @@ public class ExampleMod implements ModInitializer {
                 for (Entity e : all) {
                     if (e.isRemoved()) continue;
                     if (e instanceof ItemEntity item) {
-                        if (stackItems) mergeItems(level, item);
+                        if (enabled && stackItems) mergeItems(level, item);
+                        else if (item.hasCustomName()) showName(level, item);
                     } else if (e instanceof Mob mob) {
                         if (canStack(mob)) mergeMobs(level, mob);
                         if (countOf(mob) > 1) showName(level, mob);
@@ -95,38 +86,98 @@ public class ExampleMod implements ModInitializer {
         });
     }
 
-    private void loadConfig() {
-        Path file = FabricLoader.getInstance().getConfigDir().resolve("stackmod.properties");
-        try {
-            if (Files.notExists(file)) Files.writeString(file, DEFAULTS);
-            long time = Files.getLastModifiedTime(file).toMillis();
-            if (time == configTime) return;
-            configTime = time;
-            Properties p = new Properties();
-            try (Reader r = Files.newBufferedReader(file)) {
+    private static Path configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("stackmod.properties");
+    }
+
+    public static Properties defaults() {
+        Properties p = new Properties();
+        String[] values = {"enabled=true", "stackItems=true", "stackAnimals=true", "stackMonsters=false",
+                "showNames=true", "maxItems=1000", "maxMobs=100", "itemRadius=6", "mobRadius=6",
+                "nameDistance=8", "overrides="};
+        for (String v : values) {
+            String[] kv = v.split("=", 2);
+            p.setProperty(kv[0], kv[1]);
+        }
+        return p;
+    }
+
+    public static Properties readConfig() {
+        Properties p = defaults();
+        if (Files.exists(configFile())) {
+            try (Reader r = Files.newBufferedReader(configFile())) {
                 p.load(r);
+            } catch (IOException e) {
+                System.out.println("[stackmod] " + e.getMessage());
             }
-            radius = Double.parseDouble(p.getProperty("radius", "6").trim());
-            nameDistance = Double.parseDouble(p.getProperty("nameDistance", "8").trim());
-            maxItems = Integer.parseInt(p.getProperty("maxItems", "1000").trim());
-            maxMobs = Integer.parseInt(p.getProperty("maxMobs", "100").trim());
-            stackItems = Boolean.parseBoolean(p.getProperty("stackItems", "true").trim());
-            stackAnimals = Boolean.parseBoolean(p.getProperty("stackAnimals", "true").trim());
-            stackMonsters = Boolean.parseBoolean(p.getProperty("stackMonsters", "false").trim());
-            mobList = List.of(p.getProperty("mobs", "").replace(" ", "").split(","))
-                    .stream().filter(x -> !x.isEmpty()).toList();
-        } catch (IOException | NumberFormatException e) {
-            System.out.println("[stackmod] config error: " + e.getMessage());
+        }
+        return p;
+    }
+
+    public static void writeConfig(Properties p) {
+        try (Writer w = Files.newBufferedWriter(configFile())) {
+            p.store(w, "stackmod");
+        } catch (IOException e) {
+            System.out.println("[stackmod] " + e.getMessage());
         }
     }
 
+    // ตัวเลขที่พิมพ์เกินช่วงจะถูกบีบกลับเข้าช่วง
+    private static int number(Properties p, String key, int max) {
+        try {
+            return Math.max(1, Math.min(max, Integer.parseInt(p.getProperty(key).trim())));
+        } catch (NumberFormatException e) {
+            return Integer.parseInt(defaults().getProperty(key));
+        }
+    }
+
+    private void loadConfig() {
+        try {
+            if (Files.notExists(configFile())) writeConfig(defaults());
+            long time = Files.getLastModifiedTime(configFile()).toMillis();
+            if (time == configTime) return;
+            configTime = time;
+        } catch (IOException e) {
+            return;
+        }
+        Properties p = readConfig();
+        enabled = Boolean.parseBoolean(p.getProperty("enabled"));
+        stackItems = Boolean.parseBoolean(p.getProperty("stackItems"));
+        stackAnimals = Boolean.parseBoolean(p.getProperty("stackAnimals"));
+        stackMonsters = Boolean.parseBoolean(p.getProperty("stackMonsters"));
+        showNames = Boolean.parseBoolean(p.getProperty("showNames"));
+        maxItems = number(p, "maxItems", 100000);
+        maxMobs = number(p, "maxMobs", 1000);
+        itemRadius = number(p, "itemRadius", 16);
+        mobRadius = number(p, "mobRadius", 16);
+        nameDistance = number(p, "nameDistance", 32);
+        Map<String, Integer> map = new HashMap<>();
+        for (String entry : p.getProperty("overrides").split(",")) {
+            String[] kv = entry.trim().split("=");
+            if (kv.length != 2) continue;
+            try {
+                String id = kv[0].contains(":") ? kv[0] : "minecraft:" + kv[0];
+                map.put(id, Math.max(1, Math.min(1000, Integer.parseInt(kv[1]))));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        overrides = map;
+    }
+
+    private static int limitOf(Mob m) {
+        Integer own = overrides.get(BuiltInRegistries.ENTITY_TYPE.getKey(m.getType()).toString());
+        if (own != null) return own;
+        boolean on = (stackMonsters && m instanceof Enemy) || (stackAnimals && m instanceof Animal);
+        return on ? maxMobs : 1;
+    }
+
     private static void showName(ServerLevel level, Entity e) {
-        e.setCustomNameVisible(level.getNearestPlayer(e, nameDistance) != null);
+        e.setCustomNameVisible(showNames && level.getNearestPlayer(e, nameDistance) != null);
     }
 
     private static void mergeItems(ServerLevel level, ItemEntity main) {
         for (ItemEntity other : level.getEntitiesOfClass(ItemEntity.class,
-                main.getBoundingBox().inflate(radius), o -> o != main && !o.isRemoved())) {
+                main.getBoundingBox().inflate(itemRadius), o -> o != main && !o.isRemoved())) {
             ItemStack a = main.getItem();
             ItemStack b = other.getItem();
             if (!ItemStack.isSameItemSameComponents(a, b)) continue;
@@ -197,11 +248,7 @@ public class ExampleMod implements ModInitializer {
     }
 
     private static boolean canStack(Mob m) {
-        if (!mobList.isEmpty()) {
-            if (!mobList.contains(BuiltInRegistries.ENTITY_TYPE.getKey(m.getType()).toString())) return false;
-        } else if (!((stackMonsters && m instanceof Enemy) || (stackAnimals && m instanceof Animal))) {
-            return false;
-        }
+        if (!enabled || limitOf(m) <= 1) return false;
         if (!m.isAlive() || m.isBaby() || m.isLeashed() || m.isPassenger() || m.isVehicle()) return false;
         if (m.getMaxHealth() > 100) return false; // ไม่รวมบอส
         if (m instanceof OwnableEntity o && o.getOwnerReference() != null) return false; // สัตว์เลี้ยง
@@ -211,10 +258,10 @@ public class ExampleMod implements ModInitializer {
 
     private static void mergeMobs(ServerLevel level, Mob main) {
         int count = countOf(main);
-        for (Mob other : level.getEntitiesOfClass(Mob.class, main.getBoundingBox().inflate(radius),
+        for (Mob other : level.getEntitiesOfClass(Mob.class, main.getBoundingBox().inflate(mobRadius),
                 o -> o != main && o.getType() == main.getType() && canStack(o))) {
             int add = countOf(other);
-            if (count + add > maxMobs) continue;
+            if (count + add > limitOf(main)) continue;
             count += add;
             other.discard();
         }
