@@ -22,21 +22,23 @@ public class StackScreen extends Screen {
     @Override
     protected void init() {
         int left = width / 2 - 155, right = width / 2 + 5;
-        toggle("enabled", "เปิดใช้มอด", width / 2 - 75, 8);
-        toggle("stackItems", "สแต็กไอเทม", left, 32);
-        toggle("showNames", "ป้ายชื่อ", right, 32);
-        toggle("stackAnimals", "สแต็กสัตว์", left, 54);
-        toggle("stackMonsters", "สแต็กมอนสเตอร์", right, 54);
-        field("maxItems", "ไอเทมสูงสุด", left, 80);
-        field("maxMobs", "ม็อบสูงสุด", right, 80);
-        field("itemRadius", "ระยะรวมไอเทม", left, 104);
-        field("mobRadius", "ระยะรวมม็อบ", right, 104);
-        field("nameDistance", "ระยะเห็นชื่อ", left, 128);
-        button("ตั้งค่ารายตัว...", right, 128, b -> minecraft.gui.setScreen(new MobScreen(this, p)));
-        button("คืนค่าเริ่มต้น", left, 156, b -> {
+        toggle("enabled", "Enable Mod", width / 2 - 75, 8);
+        toggle("stackItems", "Stack Items", left, 32);
+        toggle("showNames", "Name Tags", right, 32);
+        toggle("stackAnimals", "Stack Animals", left, 54);
+        toggle("stackMonsters", "Stack Monsters", right, 54);
+        field("maxItems", "Max Items", left, 80);
+        field("maxMobs", "Max Mobs", right, 80);
+        field("itemRadius", "Item Radius", left, 104);
+        field("mobRadius", "Mob Radius", right, 104);
+        field("nameDistance", "Name Distance", left, 128);
+        toggle("itemNameThrough", "Item Names Thru Walls", left, 152);
+        toggle("mobNameThrough", "Mob Names Thru Walls", right, 152);
+        button("Per-Mob Settings...", left, 180, b -> minecraft.gui.setScreen(new MobScreen(this, p)));
+        button("Reset to Defaults", right, 180, b -> {
             if (!confirmReset) {
                 confirmReset = true;
-                b.setMessage(Component.literal("กดอีกครั้งเพื่อยืนยัน"));
+                b.setMessage(Component.literal("Click again to confirm"));
                 return;
             }
             confirmReset = false;
@@ -44,7 +46,7 @@ public class StackScreen extends Screen {
             p.putAll(ExampleMod.defaults());
             rebuildWidgets();
         });
-        button("บันทึกและกลับ", right, 156, b -> {
+        button("Save & Back", width / 2 - 75, 204, b -> {
             ExampleMod.writeConfig(p);
             onClose();
         });
@@ -62,7 +64,7 @@ public class StackScreen extends Screen {
     }
 
     private String label(String key, String text) {
-        return text + ": " + (Boolean.parseBoolean(p.getProperty(key)) ? "เปิด" : "ปิด");
+        return text + ": " + (Boolean.parseBoolean(p.getProperty(key)) ? "ON" : "OFF");
     }
 
     private void field(String key, String text, int x, int y) {
