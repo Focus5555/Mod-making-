@@ -29,11 +29,13 @@ import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 public class ExampleMod implements ModInitializer {
     private static boolean enabled = true, stackItems = true, stackAnimals = true,
-            stackMonsters = false, showNames = true;
+            stackMonsters = false, showNames = true,
+            itemNameThrough = true, mobNameThrough = true;
     private static double itemRadius = 6, mobRadius = 6, nameDistance = 8;
     private static int maxItems = 1000, maxMobs = 100;
     private static Map<String, Integer> overrides = new HashMap<>();
@@ -94,7 +96,7 @@ public class ExampleMod implements ModInitializer {
         Properties p = new Properties();
         String[] values = {"enabled=true", "stackItems=true", "stackAnimals=true", "stackMonsters=false",
                 "showNames=true", "maxItems=1000", "maxMobs=100", "itemRadius=6", "mobRadius=6",
-                "nameDistance=8", "overrides="};
+                "nameDistance=8", "itemNameThrough=true", "mobNameThrough=true", "overrides="};
         for (String v : values) {
             String[] kv = v.split("=", 2);
             p.setProperty(kv[0], kv[1]);
@@ -146,6 +148,8 @@ public class ExampleMod implements ModInitializer {
         stackAnimals = Boolean.parseBoolean(p.getProperty("stackAnimals"));
         stackMonsters = Boolean.parseBoolean(p.getProperty("stackMonsters"));
         showNames = Boolean.parseBoolean(p.getProperty("showNames"));
+        itemNameThrough = Boolean.parseBoolean(p.getProperty("itemNameThrough"));
+        mobNameThrough = Boolean.parseBoolean(p.getProperty("mobNameThrough"));
         maxItems = number(p, "maxItems", 100000);
         maxMobs = number(p, "maxMobs", 1000);
         itemRadius = number(p, "itemRadius", 16);
@@ -172,7 +176,18 @@ public class ExampleMod implements ModInitializer {
     }
 
     private static void showName(ServerLevel level, Entity e) {
-        e.setCustomNameVisible(showNames && level.getNearestPlayer(e, nameDistance) != null);
+        boolean through = e instanceof ItemEntity ? itemNameThrough : mobNameThrough;
+        boolean visible = false;
+        if (showNames) {
+            for (Player pl : level.players()) {
+                if (pl.distanceToSqr(e) > nameDistance * nameDistance) continue;
+                if (through || pl.hasLineOfSight(e)) {
+                    visible = true;
+                    break;
+                }
+            }
+        }
+        e.setCustomNameVisible(visible);
     }
 
     private static void mergeItems(ServerLevel level, ItemEntity main) {
